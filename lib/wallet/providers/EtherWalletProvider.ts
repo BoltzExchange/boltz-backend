@@ -7,9 +7,6 @@ import type { SentTransaction, WalletBalance } from './WalletProviderInterface';
 import type WalletProviderInterface from './WalletProviderInterface';
 
 class EtherWalletProvider implements WalletProviderInterface {
-  // The gas needed for sending Ether is 21000
-  private static readonly ethTransferGas = BigInt(21000);
-
   public readonly symbol: string;
   public readonly decimals: bigint;
 
@@ -78,8 +75,16 @@ class EtherWalletProvider implements WalletProviderInterface {
     const { type, maxPriorityFeePerGas, maxFeePerGas } = await getGasPrices(
       this.signer.provider!,
     );
-    const gasCost =
-      bumpGasLimit(EtherWalletProvider.ethTransferGas) * BigInt(maxFeePerGas!);
+    // 21000 is not enough when the address does not exist yet (EIP-2780).
+    // Estimate with the most a sweep can send, because the recipient can be a
+    // contract that checks the amount.
+    const gasLimit = await this.signer.provider!.estimateGas({
+      to: address,
+      value: balance - bumpGasLimit(21000n) * BigInt(maxFeePerGas!),
+      from: await this.getAddress(),
+    });
+    // The signer adds the same buffer to the gas limit
+    const gasCost = bumpGasLimit(gasLimit) * BigInt(maxFeePerGas!);
 
     const value = balance - gasCost;
 
@@ -89,7 +94,7 @@ class EtherWalletProvider implements WalletProviderInterface {
       maxPriorityFeePerGas,
       value,
       to: address,
-      gasLimit: EtherWalletProvider.ethTransferGas,
+      gasLimit,
     });
 
     await TransactionLabelRepository.addLabel(

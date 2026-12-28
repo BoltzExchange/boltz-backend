@@ -75,10 +75,12 @@ class EtherWalletProvider implements WalletProviderInterface {
     const { type, maxPriorityFeePerGas, maxFeePerGas } = await getGasPrices(
       this.signer.provider!,
     );
-    // 21000 is not enough when the address does not exist yet (EIP-2780)
+    // 21000 is not enough when the address does not exist yet (EIP-2780).
+    // Estimate with the most a sweep can send, because the recipient can be a
+    // contract that checks the amount.
     const gasLimit = await this.signer.provider!.estimateGas({
       to: address,
-      value: 1n,
+      value: balance - bumpGasLimit(21000n) * BigInt(maxFeePerGas!),
       from: await this.getAddress(),
     });
     // The signer adds the same buffer to the gas limit
